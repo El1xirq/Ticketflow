@@ -21,6 +21,7 @@ jobs:
         run: |
           make init
           cp services/catalog-service/.env.example services/catalog-service/.env
+          cp services/booking-service/.env.example services/booking-service/.env
 
       - name: Build Docker image
         run: docker compose build identity-service

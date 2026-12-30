@@ -1,4 +1,28 @@
 services:
+    rabbitmq:
+        image: rabbitmq:3-management-alpine
+        container_name: rabbitmq
+        hostname: rabbitmq
+        restart: unless-stopped
+        ports:
+        - "5672:5672"
+        - "15672:15672"
+        environment:
+            RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+            RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+        volumes:
+            - rabbitmq_data:/var/lib/rabbitmq
+        healthcheck:
+            test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+            interval: 15s
+            timeout: 10s
+            retries: 5
+            start_period: 30s
+        networks:
+            - microservices-net
+
+
+    #IDENTITY SERIVCE
     identity-db:
         image: postgres:16-alpine
         container_name: identity-db
@@ -16,6 +40,7 @@ services:
         networks:
             - microservices-net
     
+
     identity-service:
         build:
             context: ./services/identity-service
@@ -37,7 +62,8 @@ services:
         networks:
             - microservices-net
 
-    
+
+    #CATALOG SERIVCE    
     catalog-db:
         image: postgres:16-alpine
         container_name: catalog-db
@@ -70,10 +96,97 @@ services:
                 condition: service_healthy
         networks:
             - microservices-net
+
+
+    #BOOKING SERVICE
+    booking-db:
+        image: postgres:16-alpine
+        container_name: booking-db
+        env_file:
+            - ./services/booking-service/.env
+        ports:
+            - "5435:5432"
+        volumes:
+            - booking_db_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+        networks:
+            - microservices-net
+
+    booking-service:
+        build:
+            context: ./services/booking-service
+            dockerfile: Dockerfile
+        container_name: booking-service
+        env_file: ./services/booking-service/.env
+        ports:
+            - "8003:8000"
+        depends_on:
+            booking-db:
+                condition: service_healthy
+            identity-service:
+                condition: service_healthy
+        networks:
+            - microservices-net
+
+
+    booking-relay:
+        restart: unless-stopped
+        build: ./services/booking-service
+        command: python -m app.messaging.relay
+        depends_on:
+            rabbitmq:
+                condition: service_healthy
+            booking-db:
+                condition: service_healthy
+        env_file: ./services/booking-service/.env
+        networks:
+            - microservices-net
     
+
+    booking-consumer:
+        build: ./services/booking-service
+        command: python -m app.messaging. #исправить запуск
+        depends_on:
+            rabbitmq:
+                condition: service_healthy
+            booking-db:
+                condition: service_healthy
+        env_file: ./services/booking-service/.env
+        networks:
+            - microservices-net
+    
+
+    booking-worker:
+        build: ./services/booking-service
+        command: celery -A app.workers.celery_app worker --loglevel=info -Q celery
+        depends_on:
+            rabbitmq:
+                condition: service_healthy
+            booking-db:
+                condition: service_healthy
+        env_file: ./services/booking-service/.env
+        networks:
+            - microservices-net
+
+
+    booking-beat:
+        build: ./services/booking-service
+        command: celery -A app.workers.celery_app beat --loglevel=info
+        depends_on:
+            - rabbitmq
+        env_file: ./services/booking-service/.env
+        networks:
+            - microservices-net
+            
 volumes:
     identity_db_data:
     catalog_db_data:
+    booking_db_data:
+    rabbitmq_data:
 
 networks:
     microservices-net:

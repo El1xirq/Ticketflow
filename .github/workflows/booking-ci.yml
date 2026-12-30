@@ -1,0 +1,48 @@
+name: Booking Service CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - 'services/booking-service/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/booking-ci.yml'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'services/booking-service/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/booking-ci.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup environment
+        run: |
+          cp services/booking-service/.env.example services/booking-service/.env
+          cp services/identity-service/.env.example services/identity-service/.env
+          cp services/catalog-service/.env.example services/catalog-service/.env
+
+      - name: Build Docker image
+        run: docker compose build booking-service
+
+      - name: Start database
+        run: docker compose up -d --wait booking-db
+
+      - name: Run pytest
+        run: >
+          docker compose run --rm --no-deps
+          -v ${{ github.workspace }}/services/booking-service/tests:/app/tests
+          booking-service pytest
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v

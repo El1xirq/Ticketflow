@@ -8,14 +8,14 @@ on:
     paths:
       - 'services/catalog-service/**'
       - 'docker-compose.yml'
-      - '.github/workflows/ci-catalog.yml'
+      - '.github/workflows/catalog-ci.yml'
   pull_request:
     branches:
       - master
     paths:
       - 'services/catalog-service/**'
       - 'docker-compose.yml'
-      - '.github/workflows/ci-catalog.yml'
+      - '.github/workflows/catalog-ci.yml'
 
 jobs:
   build-and-test:
@@ -29,6 +29,8 @@ jobs:
         run: |
           cp services/catalog-service/.env.example services/catalog-service/.env
           cp services/identity-service/.env.example services/identity-service/.env
+          cp services/booking-service/.env.example services/booking-service/.env
+
 
       - name: Build Docker image
         run: docker compose build catalog-service
